@@ -250,6 +250,16 @@ tar_plan(
     description = "Stoichiometry matrix with biomass and phosphorus content by size class"
   ),
 
+  # Measurement uncertainty on phosphorus content by size class
+  tar_target(
+    phosphorus_class_uncertainty,
+    calculate_phosphorus_class_uncertainty(
+      clean_processed_phosphorus_data,
+      class_names = base_params$names_class
+    ),
+    description = "Mean, standard deviation, n and standard error of phosphorus content by size class"
+  ),
+
   # ______________________________________________________________________________
   # Matrix calculations (common for all simulations) ----
   # ______________________________________________________________________________
@@ -499,6 +509,91 @@ tar_plan(
       return(file_path)
     },
     description = "Save results of multi-parameter simulations"
+  ),
+
+  # ______________________________________________________________________________
+  # Phosphorus measurement uncertainty propagation ----
+  # ______________________________________________________________________________
+
+  # Analytic propagation: adds sd_meas_sem and sd_meas_sd columns to
+  # multi_param_results, computed from the stored SSD and mean_biomass
+  tar_target(
+    multi_param_results_with_uncertainty,
+    propagate_phosphorus_measurement_uncertainty(
+      multi_param_results,
+      stoichiometry_array = mat_sto,
+      class_uncertainty = phosphorus_class_uncertainty,
+      class_names = base_params$names_class
+    ),
+    description = "Multi-parameter simulation results with propagated phosphorus measurement uncertainty (analytic)"
+  ),
+
+  # Numerical summary by temperature, for citation in the manuscript text
+  tar_target(
+    phosphorus_uncertainty_summary,
+    summarize_phosphorus_uncertainty(multi_param_results_with_uncertainty),
+    description = "Summary of demographic-driven versus measurement-driven standard deviation of population %P, by temperature"
+  ),
+
+  # Save the numerical summary
+  tar_target(
+    phosphorus_uncertainty_summary_save_path,
+    {
+      file_path <- file.path(
+        sim_output_dir,
+        "phosphorus_uncertainty_summary.csv"
+      )
+      fwrite(
+        phosphorus_uncertainty_summary,
+        file = file_path,
+        sep = ",",
+        dec = "."
+      )
+      return(file_path)
+    },
+    description = "Save summary of propagated phosphorus measurement uncertainty"
+  ),
+
+  # Monte Carlo draws of population %P under resampled class %P values,
+  # using the standard error of the class mean
+  tar_target(
+    uncertainty_draws_sem,
+    simulate_phosphorus_uncertainty_distribution(
+      multi_param_results,
+      stoichiometry_array = mat_sto,
+      class_uncertainty = phosphorus_class_uncertainty,
+      class_names = base_params$names_class,
+      uncertainty_type = "sem",
+      n_draws = 10000,
+      seed = 1
+    ),
+    description = "Monte Carlo draws of population %P after propagating class-mean phosphorus measurement uncertainty (SEM)"
+  ),
+
+  # Monte Carlo draws using the between-replicate standard deviation
+  tar_target(
+    uncertainty_draws_sd,
+    simulate_phosphorus_uncertainty_distribution(
+      multi_param_results,
+      stoichiometry_array = mat_sto,
+      class_uncertainty = phosphorus_class_uncertainty,
+      class_names = base_params$names_class,
+      uncertainty_type = "sd",
+      n_draws = 10000,
+      seed = 2
+    ),
+    description = "Monte Carlo draws of population %P after propagating between-replicate phosphorus measurement uncertainty (SD)"
+  ),
+
+  # Combine demographic-only and uncertainty-propagated distributions
+  tar_target(
+    uncertainty_distribution_data,
+    combine_phosphorus_uncertainty_sources(
+      multi_param_results,
+      uncertainty_draws_sem,
+      uncertainty_draws_sd
+    ),
+    description = "Combined long-format data for the phosphorus measurement uncertainty propagation figure"
   ),
 
   # ______________________________________________________________________________
@@ -1149,19 +1244,32 @@ tar_plan(
   ),
 
   # ______________________________________________________________________________
-  # Figures S5: Model Parameter Elasticity Analysis ----
+  # Figure S5: Phosphorus measurement uncertainty propagation ----
   # ______________________________________________________________________________
 
-  # Create Figures S5
   tar_target(
     figure_S5,
+    {
+      load_fonts
+      create_uncertainty_propagation_figure(uncertainty_distribution_data)
+    },
+    description = "Figure S5: Population-level P content distribution from demographic variation alone versus with propagated phosphorus measurement uncertainty"
+  ),
+
+  # ______________________________________________________________________________
+  # Figures S6: Model Parameter Elasticity Analysis ----
+  # ______________________________________________________________________________
+
+  # Create Figures S6
+  tar_target(
+    figure_S6,
     {
       load_fonts
       create_model_parameter_elasticity_figure(
         model_parameter_elasticity_results
       )
     },
-    description = "Figure S5: Sensitivity analysis of underlying model parameters"
+    description = "Figure S6: Sensitivity analysis of underlying model parameters"
   ),
 
   # ______________________________________________________________________________
@@ -1333,17 +1441,17 @@ tar_plan(
     description = "Saved Figure S4 in multiple formats"
   ),
 
-  # Save Figures S5
+  # Save Figures S6
   tar_target(
-    save_figure_S5,
+    save_figure_S6,
     {
-      names_figures <- names(figure_S5)
+      names_figures <- names(figure_S6)
       for (sub_fig in 1:length(names_figures)) {
         save_figure(
-          plot = figure_S5[[sub_fig]],
+          plot = figure_S6[[sub_fig]],
           basename = paste0(
-            "figure_S5_model_parameter_elasticity_",
-            names(figure_S5[sub_fig])
+            "figure_S6_model_parameter_elasticity_",
+            names(figure_S6[sub_fig])
           ),
           dir = fig_output_dir,
           width = 2400,
@@ -1353,6 +1461,21 @@ tar_plan(
         )
       }
     },
-    description = "Saved Figures S5 in multiple formats"
+    description = "Saved Figures S6 in multiple formats"
+  ),
+
+  # Save Figure S5 (phosphorus measurement uncertainty propagation)
+  tar_target(
+    save_figure_S5,
+    save_figure(
+      plot = figure_S5,
+      basename = "figure_S5_phosphorus_uncertainty_propagation",
+      dir = fig_output_dir,
+      width = 2400,
+      height = 1200,
+      units = "px",
+      dpi = 300
+    ),
+    description = "Saved Figure S5 (phosphorus measurement uncertainty propagation) in multiple formats"
   )
 )

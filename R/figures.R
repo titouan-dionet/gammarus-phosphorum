@@ -1590,3 +1590,113 @@ create_model_parameter_elasticity_figure <- function(elasticity_results) {
 
   return(figures)
 }
+
+#' Create phosphorus measurement uncertainty propagation figure
+#'
+#' @description
+#' This function creates the supplementary figure comparing the distribution
+#' of population-level phosphorus content (%P) obtained from the
+#' multi-parameter simulations under demographic variation alone to the
+#' same distribution after propagating size-class phosphorus measurement
+#' uncertainty, using either the standard error of the class mean or the
+#' between-replicate standard deviation, at each simulated temperature.
+#'
+#' @param uncertainty_distribution_data A data table combining
+#'   demographic-only and uncertainty-propagated population %P values, as
+#'   returned by \code{combine_phosphorus_uncertainty_sources}, with
+#'   columns \code{theta}, \code{mean_percentP} and \code{source}.
+#'
+#' @return A ggplot object for the supplementary uncertainty propagation
+#'   figure.
+#' @export
+create_uncertainty_propagation_figure <- function(
+  uncertainty_distribution_data
+) {
+  # Order facets by increasing temperature
+  # uncertainty_distribution_data <- uncertainty_distribution_data |>
+  #   dplyr::mutate(
+  #     theta_label = factor(
+  #       paste0(theta, "°C"),
+  #       levels = paste0(sort(unique(theta)), "°C")
+  #     )
+  #   )
+
+  # Create temperature label
+  temp_labels <- data.frame(
+    theta = unique(uncertainty_distribution_data$theta),
+    label = paste0(unique(uncertainty_distribution_data$theta), "\u00b0C")
+  )
+
+  p_plot <- ggplot(
+    uncertainty_distribution_data,
+    aes(x = mean_percentP * 100, fill = source, col = source)
+  ) +
+    # Formatting
+    ggplot2::scale_fill_manual(
+      values = c(
+        "Demographic variation only" = "grey50",
+        "Demographic variation and measurement uncertainty (SEM)" = "#1B9E77",
+        "Demographic variation and measurement uncertainty (replicate SD)" = "#D95F02"
+      ),
+      name = NULL
+    ) +
+    ggplot2::scale_color_manual(
+      values = c(
+        "Demographic variation only" = "grey50",
+        "Demographic variation and measurement uncertainty (SEM)" = "#1B9E77",
+        "Demographic variation and measurement uncertainty (replicate SD)" = "#D95F02"
+      ),
+      name = NULL
+    ) +
+
+    # Density distributions
+    geom_density(alpha = 0.3, linewidth = 0.6) +
+
+    # One panel per temperature
+    facet_wrap(
+      ~theta,
+      nrow = 1,
+      scales = "free_x"
+    ) +
+
+    # Temperature labels in top-right corner of each facet
+    geom_label(
+      data = temp_labels,
+      aes(label = label),
+      x = Inf,
+      y = Inf,
+      hjust = "inward",
+      vjust = "inward",
+      label.padding = unit(0.15, "lines"),
+      label.size = 0,
+      label.r = unit(0, "lines"),
+      fill = "white",
+      alpha = 0.7,
+      family = "Roboto-Bold",
+      size = 3.5,
+      color = "black"
+    ) +
+
+    # Labels
+    labs(x = "Population-level P content (%)", y = "Density") +
+
+    # Legend: one entry per line, left-aligned below the figure
+    guides(
+      fill = guide_legend(ncol = 1, byrow = TRUE),
+      colour = guide_legend(ncol = 1, byrow = TRUE)
+    ) +
+
+    # Theme
+    theme_custom() +
+    theme(
+      aspect.ratio = 1,
+      strip.background = element_blank(),
+      strip.text = element_blank(),
+      legend.position = "bottom",
+      legend.justification = c(0, 0.5),
+      legend.text = element_text(hjust = 0),
+      plot.margin = margin(t = 0, b = 2, l = 2, r = 2)
+    )
+
+  return(p_plot)
+}
