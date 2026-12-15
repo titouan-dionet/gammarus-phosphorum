@@ -1449,6 +1449,7 @@ create_model_parameter_elasticity_figure <- function(elasticity_results) {
         expand = c(0.01, 0.01)
       ) +
       scale_color_manual(values = param_colors, name = "Parameter") +
+      coord_cartesian(xlim = c(0.8, 1.3), ylim = c(0, 40)) +
 
       # Background
       geom_vline(
@@ -1655,8 +1656,7 @@ create_uncertainty_propagation_figure <- function(
     # One panel per temperature
     facet_wrap(
       ~theta,
-      nrow = 1,
-      scales = "free_x"
+      nrow = 1
     ) +
 
     # Temperature labels in top-right corner of each facet
